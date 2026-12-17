@@ -185,10 +185,32 @@ def main() -> int:
         print("ERROR: all feeds failed", file=sys.stderr)
         return 1
 
-    all_items.sort(key=lambda x: x["pub_dt"], reverse=True)
+    # Group by category, sort each category newest-first, then round-robin
+    cat_order = ["Medicine", "Apple & AI", "Fitness", "Fragrance", "Menswear", "Finance"]
+    by_cat: dict[str, list[dict]] = {c: [] for c in cat_order}
+    for it in all_items:
+        by_cat.setdefault(it["category"], []).append(it)
+    for lst in by_cat.values():
+        lst.sort(key=lambda x: x["pub_dt"], reverse=True)
+
+    balanced: list[dict] = []
+    idx = 0
+    while len(balanced) < MAX_TOTAL_ITEMS:
+        added = False
+        for c in cat_order:
+            lst = by_cat.get(c, [])
+            if idx < len(lst):
+                balanced.append(lst[idx])
+                added = True
+                if len(balanced) >= MAX_TOTAL_ITEMS:
+                    break
+        if not added:
+            break
+        idx += 1
+
     out = Path("docs/feed.xml")
-    build_rss(all_items, out)
-    print(f"Wrote {min(len(all_items), MAX_TOTAL_ITEMS)} items to {out} from {ok}/{len(FEEDS)} feeds.")
+    build_rss(balanced, out)
+    print(f"Wrote {len(balanced)} balanced items to {out} from {ok}/{len(FEEDS)} feeds.")
     return 0
 
 
